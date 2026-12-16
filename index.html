@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AuroSport Marble Cup — Prototipo F1</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+      <!-- Top Left: Position & Elimination timer -->
+      <div class="hud-tl">
+        <div class="pos-card">
+          <div class="pos-main"><span id="pos-num">1</span><span id="pos-of" class="pos-of">/ 30</span></div>
+          <div class="pos-meta">
+            <span id="status-badge" class="badge">ELIMINACIÓN</span>
+            <span id="alive-count" class="alive-txt">30 vivos</span>
+          </div>
+        </div>
+        <div id="cut-pill" class="cut-pill">
+          <span class="cut-label">CORTE (-3) EN</span>
+          <span id="cut-timer" class="cut-timer">6.0s</span>
+        </div>
+        <div class="tl-btns">
+          <button id="btn-restart" class="icon-btn" title="Reiniciar (Enter)">↻</button>
+          <button id="btn-cam" class="icon-btn" title="Cambiar cámara (C)">CAM</button>
+        </div>
+      </div>
+
+      <!-- Top Center: World progress & clock -->
+      <div class="hud-tc">
+        <div id="world-name" class="world-title">ESTADIO AURORA</div>
+        <div class="world-pill">
+          <div id="world-count" class="world-count">1 / 2 MUNDOS</div>
+          <div class="progress-bg"><div id="world-bar" class="progress-fill"></div></div>
+        </div>
+        <div id="race-clock" class="clock-pill">0:00</div>
+        <div id="next-world" class="next-world hidden">
+          <span class="nw-label">SIGUIENTE MUNDO</span>
+          <span id="nw-name" class="nw-name">POTRERO DE BARRIO</span>
+        </div>
+      </div>
+
+      <!-- Top Right: Leaderboard -->
+      <div class="hud-tr">
+        <div id="leaderboard" class="lb-list"></div>
+      </div>
+
+      <!-- Left Rail: Linear minimap -->
+      <div class="hud-rail">
+        <div class="rail-label">META</div>
+        <div id="rail-track" class="rail-track">
+          <div id="rail-portal" class="rail-portal" title="Portal Mundo 2"></div>
+        </div>
+      </div>
+
+      <!-- Center announcements -->
+      <div id="countdown" class="center-big">3</div>
+      <div id="elim-toast" class="elim-toast hidden"></div>
+
+      <!-- Bottom Center: Boost -->
+      <div class="hud-bc">
+        <div id="boost-ring" class="boost-ring">
+          <div class="boost-inner">
+            <span class="boost-icon">»</span>
+          </div>
+        </div>
+        <div id="boost-label" class="boost-label">SHIFT · TURBO</div>
+      </div>
+
+      <!-- Bottom Left: Controls -->
+      <div class="hud-bl">
+        <span><b>WASD</b> dirigir</span>
+        <span><b>ESPACIO</b> saltar</span>
+        <span><b>SHIFT</b> turbo</span>
+        <span><b>R</b> reaparecer</span>
+        <span><b>C</b> cámara</span>
+        <span><b>Arrastrar</b> mirar</span>
+      </div>
+
+      <!-- Results Overlay -->
+      <div id="results" class="overlay hidden">
+        <div class="modal">
+          <div id="res-kicker" class="res-kicker">CARRERA TERMINADA</div>
+          <h1 id="res-title" class="res-title">¡GANASTE!</h1>
+          <div id="res-stats" class="res-stats"></div>
+          <div id="res-podium" class="res-podium"></div>
+          <button id="btn-play-again" class="primary-btn">JUGAR DE NUEVO</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
