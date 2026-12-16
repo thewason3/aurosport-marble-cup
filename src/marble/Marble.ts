@@ -1,13 +1,14 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import type { MarbleSkin } from '../config';
 
 export const BOT_NAMES = [
   'Gambeta', 'Chilena', 'Cañonazo', 'El Muro', 'Pelusa', 'Tiki-Taka', 'Rabona',
   'Trivela', 'Volea', 'Palomita', 'Vaselina', 'El 10', 'Bicicleta', 'Caño',
   'Taconazo', 'Pichichi', 'Cabezazo', 'Zurda', 'Penalti', 'Remate', 'Finta',
   'Potrero', 'Puntera', 'Saque', 'Corner', 'Goleador', 'Portero', 'Carrilero',
-  'Enganche', 'Crack', 'Pibe', 'Arquero', 'Capitan', 'Extremo', 'Delantero',
-  'Centrocampo', 'Libero', 'Pivote', 'Lanzador', 'Regate', 'Bolea', 'Córner',
+  'Enganche', 'Crack', 'Pibe', 'Arquero', 'Capitán', 'Extremo', 'Delantero',
+  'Centrocampo', 'Líbero', 'Pivote', 'Lanzador', 'Regate', 'Bolea', 'Córner',
   'Tiro Libre', 'Escuadra', 'Poste', 'Travesaño', 'Estadio', 'Hinchada', 'Copa',
 ];
 
@@ -23,6 +24,10 @@ export class Marble {
   progress = 0;
   grounded = false;
   boostCd = 0;
+  padCd = 0;
+  bumperCd = 0;
+  boostTimer = 0;
+  worldIdx = 0;
   finished = false;
   finishTime = 0;
   eliminated = false;
@@ -40,6 +45,7 @@ export class Marble {
     readonly isPlayer: boolean,
     readonly body: RAPIER.RigidBody,
     readonly collider: RAPIER.Collider,
+    readonly skin?: MarbleSkin,
   ) {}
 
   syncFromBody() {

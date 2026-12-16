@@ -3,29 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AuroSport Marble Cup — Prototipo F1</title>
+    <title>AuroSport Marble Cup — Fase 2</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>" />
   </head>
   <body>
     <canvas id="game"></canvas>
 
+    <!-- Portal screen flash -->
+    <div id="portal-flash" class="portal-flash"></div>
+
     <div id="hud">
       <!-- Top Left: Position & Elimination timer -->
       <div class="hud-tl">
         <div class="pos-card">
-          <div class="pos-main"><span id="pos-num">1</span><span id="pos-of" class="pos-of">/ 30</span></div>
+          <div class="pos-main"><span id="pos-num">1</span><span id="pos-of" class="pos-of">/ 36</span></div>
           <div class="pos-meta">
             <span id="status-badge" class="badge">ELIMINACIÓN</span>
-            <span id="alive-count" class="alive-txt">30 vivos</span>
+            <span id="alive-count" class="alive-txt">36 vivos</span>
           </div>
         </div>
         <div id="cut-pill" class="cut-pill">
           <span class="cut-label">CORTE (-3) EN</span>
-          <span id="cut-timer" class="cut-timer">6.0s</span>
+          <span id="cut-timer" class="cut-timer">7.0s</span>
         </div>
         <div class="tl-btns">
-          <button id="btn-restart" class="icon-btn" title="Reiniciar (Enter)">↻</button>
+          <button id="btn-menu" class="icon-btn" title="Menú / Modos">MENÚ</button>
+          <button id="btn-restart" class="icon-btn" title="Reiniciar carrera">↻</button>
           <button id="btn-cam" class="icon-btn" title="Cambiar cámara (C)">CAM</button>
+          <button id="btn-sound" class="icon-btn" title="Activar/Silenciar audio">🔊</button>
         </div>
       </div>
 
@@ -33,7 +38,7 @@
       <div class="hud-tc">
         <div id="world-name" class="world-title">ESTADIO AURORA</div>
         <div class="world-pill">
-          <div id="world-count" class="world-count">1 / 2 MUNDOS</div>
+          <div id="world-count" class="world-count">1 / 4 MUNDOS</div>
           <div class="progress-bg"><div id="world-bar" class="progress-fill"></div></div>
         </div>
         <div id="race-clock" class="clock-pill">0:00</div>
@@ -51,20 +56,22 @@
       <!-- Left Rail: Linear minimap -->
       <div class="hud-rail">
         <div class="rail-label">META</div>
-        <div id="rail-track" class="rail-track">
-          <div id="rail-portal" class="rail-portal" title="Portal Mundo 2"></div>
-        </div>
+        <div id="rail-track" class="rail-track"></div>
       </div>
 
       <!-- Center announcements -->
-      <div id="countdown" class="center-big">3</div>
+      <div id="countdown" class="center-big hidden">3</div>
+      <div id="action-banner" class="action-banner hidden"></div>
       <div id="elim-toast" class="elim-toast hidden"></div>
 
-      <!-- Bottom Center: Boost -->
+      <!-- Bottom Center: Boost & Speed -->
       <div class="hud-bc">
-        <div id="boost-ring" class="boost-ring">
-          <div class="boost-inner">
-            <span class="boost-icon">»</span>
+        <div class="bc-row">
+          <div id="speed-pill" class="speed-pill"><span id="speed-num">0</span> <small>km/h</small></div>
+          <div id="boost-ring" class="boost-ring">
+            <div class="boost-inner">
+              <span class="boost-icon">»</span>
+            </div>
           </div>
         </div>
         <div id="boost-label" class="boost-label">SHIFT · TURBO</div>
@@ -80,6 +87,36 @@
         <span><b>Arrastrar</b> mirar</span>
       </div>
 
+      <!-- Pre-Race Start / Mode Lobby Overlay -->
+      <div id="lobby" class="overlay">
+        <div class="modal lobby-modal">
+          <div class="res-kicker">AUROSPORT MARBLE CUP · FASE 2</div>
+          <h1 class="lobby-title">4 MUNDOS · 36 CANICAS</h1>
+          <p class="lobby-sub">Portales dimensionales, pads de turbo, barreras giratorias, rampas de gran salto y física 3D en tiempo real.</p>
+
+          <div class="lobby-section">
+            <div class="lobby-label">MODO DE JUEGO</div>
+            <div class="mode-grid">
+              <button id="mode-elim" class="mode-card active" type="button">
+                <strong>ELIMINACIÓN</strong>
+                <span>Salen los 3 últimos cada 5s · Sobrevive</span>
+              </button>
+              <button id="mode-classic" class="mode-card" type="button">
+                <strong>COPA CLÁSICA</strong>
+                <span>Corre los 4 mundos hasta la Copa Aurora</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="lobby-section">
+            <div class="lobby-label">ELIGE TU CANICA</div>
+            <div id="skin-picker" class="skin-grid"></div>
+          </div>
+
+          <button id="btn-start-game" class="primary-btn" type="button">¡JUGAR AHORA!</button>
+        </div>
+      </div>
+
       <!-- Results Overlay -->
       <div id="results" class="overlay hidden">
         <div class="modal">
@@ -87,7 +124,10 @@
           <h1 id="res-title" class="res-title">¡GANASTE!</h1>
           <div id="res-stats" class="res-stats"></div>
           <div id="res-podium" class="res-podium"></div>
-          <button id="btn-play-again" class="primary-btn">JUGAR DE NUEVO</button>
+          <div class="res-actions">
+            <button id="btn-play-again" class="primary-btn" type="button">JUGAR DE NUEVO</button>
+            <button id="btn-results-menu" class="secondary-btn" type="button">CAMBIAR MODO / CANICA</button>
+          </div>
         </div>
       </div>
     </div>
