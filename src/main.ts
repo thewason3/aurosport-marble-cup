@@ -94,6 +94,11 @@ async function startRace(seed: number, keepLobby = false) {
       chase.addShake(0.45);
       if (sim && view) view.emitBurst(sim.player.pos, '#f97316', 20, 10);
     },
+    onClack: () => {
+      sfx.clack();
+      chase.addShake(0.18);
+      if (sim && view) view.emitBurst(sim.player.pos, '#ffffff', 10, 6);
+    },
     onBigAir: () => {
       sfx.jump();
       chase.addShake(0.28);

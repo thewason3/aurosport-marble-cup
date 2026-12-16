@@ -71,6 +71,11 @@ export class SoundEngine {
     this.tone(620, 820, 0.1, 'sine', 0.1);
   }
 
+  clack() {
+    this.tone(1100, 420, 0.06, 'triangle', 0.11);
+    this.tone(1650, 880, 0.045, 'sine', 0.07);
+  }
+
   portal() {
     this.tone(392, 587, 0.35, 'sine', 0.12, 0);
     this.tone(523, 784, 0.38, 'triangle', 0.1, 0.05);

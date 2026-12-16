@@ -23,6 +23,8 @@ export class Marble {
   trackIdx = 0;
   progress = 0;
   grounded = false;
+  coyoteTimer = 0;
+  clackCd = 0;
   boostCd = 0;
   padCd = 0;
   bumperCd = 0;

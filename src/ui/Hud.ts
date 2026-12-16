@@ -16,6 +16,7 @@ export interface HudEventCallbacks {
   onBoost?: () => void;
   onPadBoost?: () => void;
   onBumper?: () => void;
+  onClack?: () => void;
   onBigAir?: () => void;
   onPortal?: (worldIdx: number, name: string) => void;
   onEliminated?: (names: string[]) => void;
@@ -187,6 +188,8 @@ export class Hud {
         this.showBanner('¡TURBO PAD!', '#facc15', 0.9);
       } else if (ev === 'bumper') {
         this.callbacks.onBumper?.();
+      } else if (ev === 'clack') {
+        this.callbacks.onClack?.();
       } else if (ev === 'big-air') {
         this.callbacks.onBigAir?.();
         this.showBanner('¡GRAN SALTO!', '#38bdf8', 1.2);

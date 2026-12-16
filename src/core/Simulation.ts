@@ -9,6 +9,8 @@ import {
   type BoostPadDef,
   type BumperDef,
   type CourseFeatures,
+  type PendulumDef,
+  type PistonDef,
   type RampDef,
   type SpinnerDef,
 } from '../track/obstacles';
@@ -18,10 +20,9 @@ import { applyDrive, applyVelocityKick, checkGrounded } from '../marble/control'
 
 export type RaceState = 'countdown' | 'racing' | 'finished';
 
-/** What the player wants to do this step (edge-triggered actions are one-shot). */
 export interface PlayerIntent {
-  forward: number; // -1..1
-  right: number; // -1..1
+  forward: number;
+  right: number;
   jump: boolean;
   boost: boolean;
   respawn: boolean;
@@ -29,7 +30,6 @@ export interface PlayerIntent {
 }
 
 export interface SimOptions {
-  /** false → the "player" marble is driven by a bot (headless tests). */
   playerControlled: boolean;
   seed?: number;
   racers?: number;
@@ -50,6 +50,27 @@ export interface SimSpinnerState {
   basePos: THREE.Vector3;
   baseQuat: THREE.Quaternion;
   angle: number;
+}
+
+export interface SimPendulumState {
+  def: PendulumDef;
+  body: RAPIER.RigidBody;
+  pivotPos: THREE.Vector3;
+  baseQuat: THREE.Quaternion;
+  side: THREE.Vector3;
+  up: THREE.Vector3;
+  angle: number;
+  bobPos: THREE.Vector3;
+}
+
+export interface SimPistonState {
+  def: PistonDef;
+  body: RAPIER.RigidBody;
+  wallPos: THREE.Vector3;
+  side: THREE.Vector3;
+  baseQuat: THREE.Quaternion;
+  extension: number;
+  headPos: THREE.Vector3;
 }
 
 export interface SimConeState {
@@ -84,8 +105,8 @@ const _qFinal = new THREE.Quaternion();
 const _upAxis = new THREE.Vector3(0, 1, 0);
 
 /**
- * Pure game simulation: physics world, track, obstacles, racers, elimination/classic rules.
- * Has no DOM/WebGL dependency so it also runs headless in Node.
+ * Pure game simulation: physics world, track, dynamic obstacles, racers, elimination/classic rules.
+ * Runs cleanly headless in Node as well as in the browser.
  */
 export class Simulation {
   static async create(opts: SimOptions) {
@@ -99,6 +120,8 @@ export class Simulation {
   readonly boostPads: SimBoostPadState[] = [];
   readonly bumpers: SimBumperState[] = [];
   readonly spinners: SimSpinnerState[] = [];
+  readonly pendulums: SimPendulumState[] = [];
+  readonly pistons: SimPistonState[] = [];
   readonly ramps: SimRampState[] = [];
   readonly cones: SimConeState[] = [];
 
@@ -128,7 +151,7 @@ export class Simulation {
     this.world.timestep = CFG.fixedDt;
 
     this.track = new Track(buildCoursePoints(COURSE));
-    this.finishDist = this.track.length - 22;
+    this.finishDist = this.track.length - 24;
     this.features = buildCourseFeatures(WORLD_STARTS);
 
     this.buildTrackColliders();
@@ -136,7 +159,7 @@ export class Simulation {
     this.buildObstacles();
 
     const n = opts.racers ?? CFG.racers;
-    const playerSlot = Math.min(n - 1, Math.floor(n / 2)); // middle of the grid
+    const playerSlot = Math.min(n - 1, Math.floor(n / 2));
     const playerSkin = opts.playerSkin ?? PLAYER_SKINS[0];
     let player: Marble | null = null;
     for (let i = 0; i < n; i++) {
@@ -148,8 +171,6 @@ export class Simulation {
     }
     this.player = player!;
   }
-
-  // ---------------------------------------------------------------- setup
 
   private buildTrackColliders() {
     const { floor, walls } = this.track;
@@ -163,8 +184,8 @@ export class Simulation {
     this.world.createCollider(floorDesc);
 
     const wallDesc = RAPIER.ColliderDesc.trimesh(new Float32Array(walls.positions), new Uint32Array(walls.indices))
-      .setFriction(0.28)
-      .setRestitution(0.32);
+      .setFriction(0.25)
+      .setRestitution(0.36);
     this.world.createCollider(wallDesc);
   }
 
@@ -185,60 +206,89 @@ export class Simulation {
   private buildObstacles() {
     const hw = this.track.halfWidth;
 
-    // 1. Boost pads (trigger zones checked analytically)
     for (const def of this.features.boostPads) {
-      if (def.dist >= this.finishDist - 10) continue;
+      if (def.dist >= this.finishDist - 12) continue;
       const s = this.track.sampleAt(def.dist);
       const center = s.pos.clone().addScaledVector(s.side, def.lateral * hw);
-      this.boostPads.push({
-        def,
-        center,
-        tangent: s.tangent.clone(),
-        side: s.side.clone(),
-        up: s.up.clone(),
-      });
+      this.boostPads.push({ def, center, tangent: s.tangent.clone(), side: s.side.clone(), up: s.up.clone() });
     }
 
-    // 2. Bouncy bumpers (static cylinder colliders + radial impulse)
     for (const def of this.features.bumpers) {
-      if (def.dist >= this.finishDist - 10) continue;
+      if (def.dist >= this.finishDist - 12) continue;
       const s = this.track.sampleAt(def.dist);
       const q = this.track.frameQuat(s);
-      const pos = s.pos
-        .clone()
-        .addScaledVector(s.side, def.lateral * hw)
-        .addScaledVector(s.up, def.height / 2);
+      const pos = s.pos.clone().addScaledVector(s.side, def.lateral * hw).addScaledVector(s.up, def.height / 2);
       const col = RAPIER.ColliderDesc.cylinder(def.height / 2, def.radius)
         .setTranslation(pos.x, pos.y, pos.z)
         .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
         .setRestitution(0.95)
-        .setFriction(0.1);
+        .setFriction(0.08);
       this.world.createCollider(col);
       this.bumpers.push({ def, pos, up: s.up.clone(), hitFlash: 0 });
     }
 
-    // 3. Rotating crossbars (kinematic rigid bodies)
     for (const def of this.features.spinners) {
       if (def.dist >= this.finishDist - 12) continue;
       const s = this.track.sampleAt(def.dist);
       const baseQuat = this.track.frameQuat(s);
-      const basePos = s.pos
-        .clone()
-        .addScaledVector(s.side, def.lateral * hw)
-        .addScaledVector(s.up, 0.62);
+      const basePos = s.pos.clone().addScaledVector(s.side, def.lateral * hw).addScaledVector(s.up, 0.65);
       const body = this.world.createRigidBody(
         RAPIER.RigidBodyDesc.kinematicPositionBased()
           .setTranslation(basePos.x, basePos.y, basePos.z)
           .setRotation({ x: baseQuat.x, y: baseQuat.y, z: baseQuat.z, w: baseQuat.w }),
       );
       this.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(def.armLength / 2, 0.38, 0.28).setRestitution(0.65).setFriction(0.15),
+        RAPIER.ColliderDesc.cuboid(def.armLength / 2, 0.4, 0.3).setRestitution(0.75).setFriction(0.12),
         body,
       );
       this.spinners.push({ def, body, basePos, baseQuat, angle: def.phase });
     }
 
-    // 4. Jump ramps (sloped static cuboids)
+    // Swinging Pendulum Hammers
+    for (const def of this.features.pendulums) {
+      if (def.dist >= this.finishDist - 14) continue;
+      const s = this.track.sampleAt(def.dist);
+      const baseQuat = this.track.frameQuat(s);
+      const pivotPos = s.pos.clone().addScaledVector(s.up, def.pivotHeight);
+      const bobPos = pivotPos.clone().addScaledVector(s.up, -def.armLength);
+      const body = this.world.createRigidBody(
+        RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(bobPos.x, bobPos.y, bobPos.z),
+      );
+      this.world.createCollider(
+        RAPIER.ColliderDesc.ball(def.bobRadius).setRestitution(0.9).setFriction(0.1),
+        body,
+      );
+      this.pendulums.push({
+        def,
+        body,
+        pivotPos,
+        baseQuat,
+        side: s.side.clone(),
+        up: s.up.clone(),
+        angle: 0,
+        bobPos,
+      });
+    }
+
+    // Hydraulic Wall Pistons
+    for (const def of this.features.pistons) {
+      if (def.dist >= this.finishDist - 14) continue;
+      const s = this.track.sampleAt(def.dist);
+      const baseQuat = this.track.frameQuat(s);
+      const wallPos = s.pos.clone().addScaledVector(s.side, def.side * hw).addScaledVector(s.up, 0.9);
+      const headPos = wallPos.clone();
+      const body = this.world.createRigidBody(
+        RAPIER.RigidBodyDesc.kinematicPositionBased()
+          .setTranslation(headPos.x, headPos.y, headPos.z)
+          .setRotation({ x: baseQuat.x, y: baseQuat.y, z: baseQuat.z, w: baseQuat.w }),
+      );
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(1.1, 0.85, 1.35).setRestitution(0.85).setFriction(0.1),
+        body,
+      );
+      this.pistons.push({ def, body, wallPos, side: s.side.clone(), baseQuat, extension: 0, headPos });
+    }
+
     for (const def of this.features.ramps) {
       if (def.dist >= this.finishDist - 15) continue;
       const s = this.track.sampleAt(def.dist);
@@ -246,7 +296,7 @@ export class Simulation {
       const slopeAngle = Math.atan2(def.height, def.length);
       const qTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -slopeAngle);
       const quat = baseQuat.clone().multiply(qTilt);
-      const thick = 0.45;
+      const thick = 0.48;
       const center = s.pos
         .clone()
         .addScaledVector(s.side, def.lateral * hw)
@@ -255,7 +305,7 @@ export class Simulation {
       const col = RAPIER.ColliderDesc.cuboid(def.width / 2, thick / 2, def.length / 2)
         .setTranslation(center.x, center.y, center.z)
         .setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w })
-        .setFriction(0.35)
+        .setFriction(0.32)
         .setRestitution(0.1);
       this.world.createCollider(col);
       this.ramps.push({
@@ -268,32 +318,23 @@ export class Simulation {
       });
     }
 
-    // 5. Knockable training cones (light dynamic bodies)
     for (const def of this.features.cones) {
       if (def.dist >= this.finishDist - 10) continue;
       const s = this.track.sampleAt(def.dist);
       const q = this.track.frameQuat(s);
-      const p = s.pos
-        .clone()
-        .addScaledVector(s.side, def.lateral * hw)
-        .addScaledVector(s.up, 0.52);
+      const p = s.pos.clone().addScaledVector(s.side, def.lateral * hw).addScaledVector(s.up, 0.54);
       const body = this.world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic()
           .setTranslation(p.x, p.y, p.z)
           .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
-          .setLinearDamping(0.35)
-          .setAngularDamping(0.45),
+          .setLinearDamping(0.32)
+          .setAngularDamping(0.4),
       );
       this.world.createCollider(
-        RAPIER.ColliderDesc.cylinder(0.45, 0.28).setDensity(0.18).setFriction(0.5).setRestitution(0.4),
+        RAPIER.ColliderDesc.cylinder(0.46, 0.28).setDensity(0.16).setFriction(0.48).setRestitution(0.45),
         body,
       );
-      this.cones.push({
-        body,
-        color: def.color,
-        pos: p.clone(),
-        quat: q.clone(),
-      });
+      this.cones.push({ body, color: def.color, pos: p.clone(), quat: q.clone() });
     }
   }
 
@@ -301,8 +342,8 @@ export class Simulation {
     const perRow = 6;
     const row = Math.floor(i / perRow);
     const col = i % perRow;
-    const s = this.track.sampleAt(Math.max(2, this.startDist - 1.2 - row * 1.35));
-    const lateral = (col - (perRow - 1) / 2) * 1.65;
+    const s = this.track.sampleAt(Math.max(2, this.startDist - 1.2 - row * 1.4));
+    const lateral = (col - (perRow - 1) / 2) * 1.72;
     const r = CFG.marble.radius;
     const p = s.pos.clone().addScaledVector(s.side, lateral).addScaledVector(s.up, r + 0.05);
 
@@ -314,13 +355,13 @@ export class Simulation {
         .setAngularDamping(CFG.marble.angularDamping),
     );
     const collider = this.world.createCollider(
-      RAPIER.ColliderDesc.ball(r).setFriction(CFG.marble.friction).setRestitution(CFG.marble.restitution).setDensity(1),
+      RAPIER.ColliderDesc.ball(r).setFriction(CFG.marble.friction).setRestitution(CFG.marble.restitution).setDensity(1.2),
       body,
     );
     const name = isPlayer ? 'TÚ' : BOT_NAMES[i % BOT_NAMES.length];
     const color = isPlayer
       ? new THREE.Color(skin?.primary ?? '#ff5a1f')
-      : new THREE.Color().setHSL((i * 0.618) % 1, 0.78, 0.52);
+      : new THREE.Color().setHSL((i * 0.618) % 1, 0.82, 0.52);
     const m = new Marble(i, name, color, isPlayer, body, collider, skin);
     m.syncFromBody();
     m.prevPos.copy(m.pos);
@@ -330,8 +371,6 @@ export class Simulation {
     m.stuckRef = m.progress;
     return m;
   }
-
-  // ---------------------------------------------------------------- step
 
   step(intent: PlayerIntent | null) {
     const dt = CFG.fixedDt;
@@ -360,7 +399,28 @@ export class Simulation {
       sp.body.setNextKinematicRotation({ x: _qFinal.x, y: _qFinal.y, z: _qFinal.z, w: _qFinal.w });
     }
 
-    // Decay bumper hit flash
+    // Update swinging pendulums
+    for (const pend of this.pendulums) {
+      pend.angle = Math.sin(this.clock * pend.def.speed + pend.def.phase) * pend.def.maxAngle;
+      const sinA = Math.sin(pend.angle);
+      const cosA = Math.cos(pend.angle);
+      pend.bobPos
+        .copy(pend.pivotPos)
+        .addScaledVector(pend.side, sinA * pend.def.armLength)
+        .addScaledVector(pend.up, -cosA * pend.def.armLength);
+      pend.body.setNextKinematicTranslation({ x: pend.bobPos.x, y: pend.bobPos.y, z: pend.bobPos.z });
+    }
+
+    // Update hydraulic wall pistons
+    for (const pis of this.pistons) {
+      const wave = 0.5 + 0.5 * Math.sin(this.clock * pis.def.speed + pis.def.phase);
+      // Punchy extend curve
+      const ext = Math.pow(wave, 2.2) * pis.def.reach;
+      pis.extension = ext;
+      pis.headPos.copy(pis.wallPos).addScaledVector(pis.side, -pis.def.side * ext);
+      pis.body.setNextKinematicTranslation({ x: pis.headPos.x, y: pis.headPos.y, z: pis.headPos.z });
+    }
+
     for (const b of this.bumpers) {
       if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt * 3.5);
     }
@@ -375,6 +435,10 @@ export class Simulation {
       m.prevQuat.copy(m.quat);
       const here = this.track.samples[m.trackIdx];
       m.grounded = checkGrounded(this.world, m, here.up);
+      if (m.grounded) m.coyoteTimer = CFG.drive.coyoteTime;
+      else m.coyoteTimer = Math.max(0, m.coyoteTimer - dt);
+
+      m.clackCd = Math.max(0, m.clackCd - dt);
       m.boostCd = Math.max(0, m.boostCd - dt);
       m.padCd = Math.max(0, m.padCd - dt);
       m.bumperCd = Math.max(0, m.bumperCd - dt);
@@ -391,8 +455,24 @@ export class Simulation {
         this.controlPlayer(m, intent);
       }
 
-      // Check boost pads, bumpers, and ramp launch kicks
       this.applyTrackGimmicks(m);
+    }
+
+    // Detect heavy player marble-to-marble clacks for tactile sparks & SFX
+    if (racing && !this.player.eliminated && this.player.clackCd <= 0) {
+      const p = this.player;
+      const touchSq = (CFG.marble.radius * 2 + 0.08) ** 2;
+      for (const other of this.marbles) {
+        if (other === p || other.eliminated) continue;
+        if (p.pos.distanceToSquared(other.pos) < touchSq) {
+          const relSpeed = _dir.subVectors(p.vel, other.vel).length();
+          if (relSpeed > 6.5) {
+            p.clackCd = 0.25;
+            this.events.push('clack');
+            break;
+          }
+        }
+      }
     }
 
     for (const m of this.marbles) {
@@ -400,7 +480,7 @@ export class Simulation {
       const worldTheme = WORLDS[m.worldIdx]?.theme;
       const dragScale = worldTheme?.dragScale ?? 1.0;
       const speed = m.vel.length();
-      const softCap = m.boostTimer > 0 ? CFG.speedCap.soft + 7 : CFG.speedCap.soft;
+      const softCap = m.boostTimer > 0 ? CFG.speedCap.soft + 10 : CFG.speedCap.soft;
       if (speed > softCap) {
         const excess = speed - softCap;
         const k = (Math.min(excess, excess * CFG.speedCap.drag * dragScale * dt) * m.body.mass()) / speed;
@@ -410,7 +490,6 @@ export class Simulation {
 
     this.world.step();
 
-    // Sync knockable cones
     for (const c of this.cones) {
       const t = c.body.translation();
       const r = c.body.rotation();
@@ -423,13 +502,10 @@ export class Simulation {
       m.syncFromBody();
       this.updateProgress(m);
 
-      // Detect portal transition into a new world!
       const newWorld = this.worldIndexAt(m.progress);
       if (newWorld > m.worldIdx) {
         m.worldIdx = newWorld;
-        if (m.isPlayer) {
-          this.events.push(`portal:${newWorld}:${WORLDS[newWorld].name}`);
-        }
+        if (m.isPlayer) this.events.push(`portal:${newWorld}:${WORLDS[newWorld].name}`);
       }
 
       if (racing) this.checkRespawn(m, dt);
@@ -459,7 +535,6 @@ export class Simulation {
   }
 
   private applyTrackGimmicks(m: Marble) {
-    // 1. Boost Pads
     if (m.padCd <= 0) {
       for (const pad of this.boostPads) {
         if (Math.abs(m.progress - pad.def.dist) > pad.def.length * 0.65) continue;
@@ -467,17 +542,16 @@ export class Simulation {
         const along = Math.abs(_dir.dot(pad.tangent));
         const lat = Math.abs(_dir.dot(pad.side));
         const vert = Math.abs(_dir.dot(pad.up));
-        if (along < pad.def.length * 0.55 && lat < pad.def.width * 0.55 && vert < 1.3) {
+        if (along < pad.def.length * 0.55 && lat < pad.def.width * 0.55 && vert < 1.4) {
           applyVelocityKick(m, pad.tangent, pad.def.kick);
           m.padCd = 0.65;
-          m.boostTimer = 0.85;
+          m.boostTimer = 0.95;
           if (m.isPlayer) this.events.push('pad-boost');
           break;
         }
       }
     }
 
-    // 2. Bumpers (extra arcade pinball bounce!)
     if (m.bumperCd <= 0) {
       for (const b of this.bumpers) {
         if (Math.abs(m.progress - b.def.dist) > 4.5) continue;
@@ -485,7 +559,7 @@ export class Simulation {
         const vert = Math.abs(_dir.dot(b.up));
         _dir.addScaledVector(b.up, -_dir.dot(b.up));
         const d = _dir.length();
-        const touchDist = b.def.radius + CFG.marble.radius + 0.12;
+        const touchDist = b.def.radius + CFG.marble.radius + 0.14;
         if (d < touchDist && d > 1e-4 && vert < b.def.height * 0.65) {
           _dir.divideScalar(d);
           applyVelocityKick(m, _dir, b.def.bounce);
@@ -497,18 +571,17 @@ export class Simulation {
       }
     }
 
-    // 3. Jump ramps (extra upward pop near lip for BIG AIR feel)
     if (m.padCd <= 0) {
       for (const r of this.ramps) {
-        if (Math.abs(m.progress - (r.def.dist + r.def.length * 0.35)) > 2.2) continue;
+        if (Math.abs(m.progress - (r.def.dist + r.def.length * 0.35)) > 2.4) continue;
         _dir.subVectors(m.pos, r.center);
         const lat = Math.abs(_dir.dot(r.side));
         const vert = _dir.dot(r.up);
-        if (lat < r.def.width * 0.5 && vert > 0.35 && vert < r.def.height + 1.2) {
+        if (lat < r.def.width * 0.5 && vert > 0.35 && vert < r.def.height + 1.4) {
           applyVelocityKick(m, r.up, r.def.launchKick);
-          applyVelocityKick(m, r.tangent, 4.5);
+          applyVelocityKick(m, r.tangent, 6.0);
           m.padCd = 0.9;
-          m.boostTimer = 0.7;
+          m.boostTimer = 0.8;
           if (m.isPlayer) this.events.push('big-air');
           break;
         }
@@ -541,14 +614,15 @@ export class Simulation {
     const len = _dir.length();
     if (len > 0.01) applyDrive(m, _dir.divideScalar(len), Math.min(1, len));
 
-    if (intent.jump && m.grounded) {
+    if (intent.jump && m.coyoteTimer > 0) {
       applyVelocityKick(m, here.up, CFG.jump.velocity);
+      m.coyoteTimer = 0;
       this.events.push('jump');
     }
     if (intent.boost && m.boostCd <= 0) {
       applyVelocityKick(m, _fwd, CFG.boost.velocity);
       m.boostCd = CFG.boost.cooldown;
-      m.boostTimer = 0.9;
+      m.boostTimer = 0.95;
       this.events.push('boost');
     }
     if (intent.respawn) this.respawn(m);
@@ -564,7 +638,7 @@ export class Simulation {
     const s = this.track.samples[m.trackIdx];
     const rel = _dir.subVectors(m.pos, s.pos);
     const below = rel.dot(s.up) < -CFG.fallDepth;
-    const outside = Math.abs(rel.dot(s.side)) > this.track.halfWidth + 6;
+    const outside = Math.abs(rel.dot(s.side)) > this.track.halfWidth + 6.5;
     if (below || outside) {
       this.respawn(m);
       return;
@@ -584,10 +658,10 @@ export class Simulation {
     const s = this.track.samples[idx];
     const p = s.pos
       .clone()
-      .addScaledVector(s.up, CFG.marble.radius + 0.7)
+      .addScaledVector(s.up, CFG.marble.radius + 0.75)
       .addScaledVector(s.side, this.rng.range(-2.2, 2.2));
     m.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
-    m.body.setLinvel({ x: s.tangent.x * 5, y: s.tangent.y * 5, z: s.tangent.z * 5 }, true);
+    m.body.setLinvel({ x: s.tangent.x * 6, y: s.tangent.y * 6, z: s.tangent.z * 6 }, true);
     m.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     m.syncFromBody();
     m.prevPos.copy(m.pos);
@@ -598,9 +672,6 @@ export class Simulation {
     this.events.push(`respawn:${m.id}`);
   }
 
-  // ---------------------------------------------------------------- queries
-
-  /** Active world index (0-based) for a given track distance. */
   worldIndexAt(dist: number): number {
     let idx = 0;
     for (let i = 1; i < WORLD_STARTS.length; i++) {
@@ -619,12 +690,10 @@ export class Simulation {
     return c;
   }
 
-  /** Seconds until the next elimination cut. */
   timeToNextCut(): number {
     return Math.max(0, this.nextCutAt - this.raceTime);
   }
 
-  /** Racers sorted: alive (finishers by time, then progress) before eliminated (survived longest first). */
   standings(): Marble[] {
     return [...this.marbles].sort((a, b) => {
       if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;

@@ -3,18 +3,20 @@ import type { Segment } from './Track';
 export interface WorldTheme {
   floorColor: string;
   wallColor: string;
-  skyColor: string;
+  skyTop: string;
+  skyHorizon: string;
+  skyBottom: string;
+  sunColor: string;
   fogColor: string;
   accentColor: string;
-  portalColor: string;
   ambientGround: string;
-  /** Extra slippery feel for ice world, etc. */
   dragScale: number;
+  roughness: number;
 }
 
 /** A themed section of the course. Worlds are chained; a portal sits at each boundary. */
 export interface WorldDef {
-  id: string;
+  id: 'estadio' | 'potrero' | 'alpino' | 'volcan';
   name: string;
   subtitle: string;
   theme: WorldTheme;
@@ -22,8 +24,8 @@ export interface WorldDef {
 }
 
 /**
- * 4 interconnected football worlds (~1,640 m total).
- * Carefully curved to keep zero self-overlaps while providing dramatic downhill flow.
+ * 4 dramatic, high-verticality interconnected worlds (~1,720 m total).
+ * Features steep roller-coaster plunges, banked sweepers, and rapid elevation drops.
  */
 export const WORLDS: WorldDef[] = [
   {
@@ -31,97 +33,109 @@ export const WORLDS: WorldDef[] = [
     name: 'Estadio Aurora',
     subtitle: 'Césped profesional · Reflectores',
     theme: {
-      floorColor: '#29a34a',
-      wallColor: '#1e4b85',
-      skyColor: '#6ec4e8',
-      fogColor: '#8ad4f0',
+      floorColor: '#258a3e',
+      wallColor: '#1e3a5f',
+      skyTop: '#0f2547',
+      skyHorizon: '#4a8ec2',
+      skyBottom: '#1c324a',
+      sunColor: '#ffd89b',
+      fogColor: '#3a6f9e',
       accentColor: '#facc15',
-      portalColor: '#38bdf8',
-      ambientGround: '#1e3f28',
+      ambientGround: '#1a3822',
       dragScale: 1.0,
+      roughness: 0.72,
     },
     segments: [
-      { len: 30 }, // start grid (flat)
-      { len: 55, drop: 4 },
-      { len: 50, turn: 65, drop: 4 },
-      { len: 45, drop: 5 },
-      { len: 60, turn: -95, drop: 6 },
-      { len: 35, drop: 7 }, // fast plunge
-      { len: 65, turn: 75, drop: 5 },
-      { len: 60, drop: 4 },
+      { len: 30 }, // start grid
+      { len: 55, drop: 7 },
+      { len: 55, turn: 68, drop: 8 }, // banked right sweeper
+      { len: 45, drop: 11 }, // steep stadium plunge
+      { len: 65, turn: -95, drop: 9 },
+      { len: 45, drop: 12 }, // second fast drop
+      { len: 70, turn: 78, drop: 8 },
+      { len: 60, drop: 6 },
     ],
   },
   {
     id: 'potrero',
     name: 'Potrero de Barrio',
-    subtitle: 'Arcilla dorada · Barreras giratorias',
+    subtitle: 'Atardecer dorado · Péndulos y barreras',
     theme: {
-      floorColor: '#c97846',
-      wallColor: '#9a3412',
-      skyColor: '#f0a870',
-      fogColor: '#f2b886',
+      floorColor: '#b8683c',
+      wallColor: '#7c2d12',
+      skyTop: '#2c1638',
+      skyHorizon: '#e87a42',
+      skyBottom: '#4a2018',
+      sunColor: '#ffae52',
+      fogColor: '#b85d3c',
       accentColor: '#fb923c',
-      portalColor: '#38bdf8',
-      ambientGround: '#5c3018',
+      ambientGround: '#4a2414',
       dragScale: 1.0,
+      roughness: 0.82,
     },
     segments: [
-      { len: 45, drop: 3 }, // portal entry
-      { len: 55, turn: -70, drop: 5 },
-      { len: 40, turn: 55, drop: 3 }, // chicane
-      { len: 40, turn: -55, drop: 3 },
-      { len: 60, drop: 7 },
-      { len: 70, turn: 85, drop: 6 },
-      { len: 50, turn: -45, drop: 4 },
-      { len: 50, drop: 4 },
+      { len: 45, drop: 6 }, // portal entry
+      { len: 60, turn: -72, drop: 9 },
+      { len: 40, turn: 58, drop: 6 }, // fast chicane
+      { len: 40, turn: -58, drop: 6 },
+      { len: 65, drop: 14 }, // dramatic canyon drop
+      { len: 75, turn: 88, drop: 9 },
+      { len: 55, turn: -48, drop: 7 },
+      { len: 50, drop: 6 },
     ],
   },
   {
     id: 'alpino',
     name: 'Estadio Alpino',
-    subtitle: 'Cancha helada · Gran salto',
+    subtitle: 'Glaciar reflectante · Gran salto',
     theme: {
-      floorColor: '#a9dcf4',
-      wallColor: '#2c5f7c',
-      skyColor: '#cde9f8',
-      fogColor: '#dff2fc',
+      floorColor: '#9ad0eb',
+      wallColor: '#254e6b',
+      skyTop: '#0d3159',
+      skyHorizon: '#a8d8f0',
+      skyBottom: '#2d4e66',
+      sunColor: '#eef8ff',
+      fogColor: '#86bedb',
       accentColor: '#22d3ee',
-      portalColor: '#fb923c',
-      ambientGround: '#4a708a',
-      dragScale: 0.72,
+      ambientGround: '#32546e',
+      dragScale: 0.65,
+      roughness: 0.2,
     },
     segments: [
-      { len: 45, drop: 3 }, // portal entry
-      { len: 65, drop: 7 }, // ramp approach & landing
-      { len: 55, turn: 75, drop: 5 },
-      { len: 55, turn: -85, drop: 5 },
-      { len: 55, drop: 7 },
-      { len: 65, turn: 65, drop: 5 },
-      { len: 60, drop: 4 },
+      { len: 45, drop: 6 },
+      { len: 70, drop: 14 }, // big air plunge
+      { len: 60, turn: 76, drop: 9 },
+      { len: 60, turn: -86, drop: 9 },
+      { len: 60, drop: 13 },
+      { len: 70, turn: 68, drop: 8 },
+      { len: 60, drop: 7 },
     ],
   },
   {
     id: 'volcan',
     name: 'Arena Volcánica',
-    subtitle: 'Final de fuego · Copa Aurora',
+    subtitle: 'Caldera de magma · Copa Aurora',
     theme: {
-      floorColor: '#342c30',
-      wallColor: '#7c2d12',
-      skyColor: '#2a1218',
-      fogColor: '#451a1c',
+      floorColor: '#262124',
+      wallColor: '#4a1d14',
+      skyTop: '#0e070c',
+      skyHorizon: '#8a2314',
+      skyBottom: '#260908',
+      sunColor: '#ff5e1a',
+      fogColor: '#451412',
       accentColor: '#f97316',
-      portalColor: '#facc15',
-      ambientGround: '#3d150c',
+      ambientGround: '#3b1109',
       dragScale: 1.0,
+      roughness: 0.62,
     },
     segments: [
-      { len: 45, drop: 4 }, // portal entry
-      { len: 65, drop: 7 }, // pinball gauntlet
-      { len: 55, turn: -75, drop: 5 },
-      { len: 60, drop: 7 }, // twin spinners
-      { len: 65, turn: 70, drop: 5 },
-      { len: 70, drop: 5 }, // final sprint + jump
-      { len: 45 }, // finish run-out (flat)
+      { len: 45, drop: 7 },
+      { len: 70, drop: 14 }, // fiery descent into pinball gauntlet
+      { len: 60, turn: -76, drop: 9 },
+      { len: 65, drop: 12 }, // twin spinners + pendulums
+      { len: 70, turn: 72, drop: 9 },
+      { len: 75, drop: 9 }, // final turbo sprint
+      { len: 50 }, // finish arena
     ],
   },
 ];
@@ -135,5 +149,4 @@ export const WORLD_STARTS: number[] = WORLDS.reduce<number[]>((acc, _w, i) => {
   return [...acc, acc[i - 1] + prev];
 }, []);
 
-/** Distance from the start where the starting gate sits. */
 export const START_GATE_DIST = 22;
